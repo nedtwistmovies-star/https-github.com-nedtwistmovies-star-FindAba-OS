@@ -159,13 +159,17 @@ class GeminiProvider implements AIProvider {
 }
 
 /**
- * AIManager — the single entry point for AI calls in the app.
+ * AIProviderManager — single entry point and abstraction for AI providers (OpenRouter, Gemini, etc.).
  */
-class AIManagerImpl {
+export class AIProviderManager {
   private providers: Record<string, AIProvider> = {
     openrouter: new OpenRouterProvider(),
     gemini: new GeminiProvider(),
   };
+
+  registerProvider(name: string, provider: AIProvider) {
+    this.providers[name] = provider;
+  }
 
   getProvider(name?: string): AIProvider {
     const key = name || env.DEFAULT_AI_PROVIDER;
@@ -203,4 +207,6 @@ class AIManagerImpl {
   }
 }
 
-export const AIManager = new AIManagerImpl();
+export const aiProviderManager = new AIProviderManager();
+export const AIManager = aiProviderManager;
+
