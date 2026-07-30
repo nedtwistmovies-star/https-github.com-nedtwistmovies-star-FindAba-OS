@@ -56,6 +56,30 @@ async function collectProjectFiles(rootDir: string) {
 }
 
 /** Read-only registry pull. */
+function formatGithubError(error: any, repo: string, token: string | null): { status: number; details: string } {
+  const status = error.response?.status || 500;
+  const rawMsg = error.response?.data?.message || error.message || "Unknown error";
+
+  if (status === 403 || status === 401 || rawMsg.includes("Resource not accessible")) {
+    const isRateLimit = error.response?.headers?.["x-ratelimit-remaining"] === "0";
+    if (isRateLimit) {
+      return { status: 429, details: "GitHub API rate limit exceeded. Please provide a valid GITHUB_TOKEN." };
+    }
+    if (rawMsg.includes("Resource not accessible") || status === 403) {
+      return {
+        status: 403,
+        details: `GitHub Personal Access Token lacks required write permissions for repository '${repo}'. Please grant 'repo' scope (classic PAT) or 'Contents: Read & Write' permission (fine-grained PAT), or re-authenticate via GitHub OAuth.`,
+      };
+    }
+    return {
+      status: 401,
+      details: token ? "Invalid or expired GitHub Token. Please update your token or reconnect." : "Authentication required for private repository.",
+    };
+  }
+  return { status, details: rawMsg };
+}
+
+/** Read-only registry pull. */
 githubRouter.get("/sync", async (req, res) => {
   let repo = (req.query.repo as string) || env.GITHUB_REPO;
   const branch = (req.query.branch as string) || env.GITHUB_BRANCH;
@@ -86,27 +110,11 @@ githubRouter.get("/sync", async (req, res) => {
       if (fileError.response?.status === 404) {
         return res.json({ success: true, repo, lastUpdated: null, data: null, message: "Registry not found. Ready for initialization." });
       }
-      if (fileError.response?.status === 403 || fileError.response?.status === 401) {
-        const isRateLimit = fileError.response?.headers?.["x-ratelimit-remaining"] === "0";
-        throw {
-          response: {
-            status: fileError.response.status,
-            data: {
-              message: isRateLimit
-                ? "GitHub API rate limit exceeded. Set GITHUB_TOKEN in environment."
-                : token
-                ? "Invalid GitHub Token. Please reconnect."
-                : "Authentication required for private repository.",
-            },
-          },
-        };
-      }
       throw fileError;
     }
   } catch (error: any) {
-    const status = error.response?.status || 500;
-    const details = error.response?.data?.message || error.message;
-    console.error("[GitSync] Failed:", { status, details });
+    const { status, details } = formatGithubError(error, repo, token);
+    console.error("[GitSync] Sync Failed:", { status, details });
     res.status(status).json({ success: false, error: "GitHub sync failed", details, status });
   }
 });
@@ -169,8 +177,9 @@ githubRouter.post("/sync-full", ensureAdmin, async (req, res) => {
 
     res.json({ success: true, commit: commitRes.data.html_url, warning });
   } catch (error: any) {
-    console.error("[GitSync] Full sync error:", error.response?.data || error.message);
-    res.status(500).json({ error: "Failed to perform full sync", details: error.response?.data?.message || error.message });
+    const { status, details } = formatGithubError(error, repo, token);
+    console.error("[GitSync] Full sync error:", { status, details });
+    res.status(status).json({ error: "Failed to perform full sync", details, status });
   }
 });
 
@@ -226,8 +235,9 @@ githubRouter.post("/commit", ensureAdmin, async (req, res) => {
 
     res.json({ success: true, message: "Commit successful", commit: `https://github.com/${owner}/${name}/commit/${commitRes.data.sha}` });
   } catch (error: any) {
-    console.error("[GitSync] Commit error:", error.response?.data || error.message);
-    res.status(500).json({ error: "Failed to commit to GitHub", details: error.response?.data?.message || error.message });
+    const { status, details } = formatGithubError(error, repo, token);
+    console.error("[GitSync] Commit error:", { status, details });
+    res.status(status).json({ error: "Failed to commit to GitHub", details, status });
   }
 });
 

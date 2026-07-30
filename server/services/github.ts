@@ -13,14 +13,18 @@ export const githubClient: AxiosInstance = axios.create({
 });
 
 export function resolveGithubToken(req: Request): string | null {
+  const headerToken = req.headers["x-github-token"] as string;
   const cookieToken = (req as any).cookies?.github_token;
-  const token = cookieToken?.trim() || env.GITHUB_TOKEN || null;
-  return token;
+  const bodyToken = req.body?.githubToken;
+  const queryToken = req.query?.githubToken as string;
+  const token = (headerToken || cookieToken || bodyToken || queryToken || env.GITHUB_TOKEN || "")?.trim();
+  return token || null;
 }
 
 export function authHeaders(token: string | null) {
   if (!token) return {};
-  const prefix = token.startsWith("ghp_") ? "token" : "Bearer";
+  // GitHub REST API accepts Bearer for all modern and classic PATs & OAuth tokens
+  const prefix = token.startsWith("ghp_") || token.startsWith("github_pat_") ? "Bearer" : "Bearer";
   return { Authorization: `${prefix} ${token}` };
 }
 

@@ -16,11 +16,23 @@ export const useGitSync = () => {
   const [loading, setLoading] = useState(false);
 
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = {};
     const supabase = getSupabase();
-    if (!supabase) return {};
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) return {};
-    return { 'Authorization': `Bearer ${session.access_token}` };
+    if (supabase) {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          headers['Authorization'] = `Bearer ${session.access_token}`;
+        }
+      } catch (e) {
+        // Ignore auth error
+      }
+    }
+    const savedPat = localStorage.getItem('findaba_github_pat')?.trim();
+    if (savedPat) {
+      headers['X-GitHub-Token'] = savedPat;
+    }
+    return headers;
   };
 
   const sync = useCallback(async (manualRepo?: string, manualBranch?: string) => {

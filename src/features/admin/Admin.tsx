@@ -375,6 +375,12 @@ const Admin: React.FC<any> = ({ setView, userRole, userEmail, profile }) => {
                      <div className="space-y-1">
                        <p className="text-xs font-black uppercase text-red-500">Handshake Fault Detected</p>
                        <p className="text-[11px] font-medium text-red-400/80 leading-relaxed">{gitStatus.error}</p>
+                       <div className="pt-2 text-[10px] text-white/60 space-y-1 border-t border-white/5">
+                         <p className="font-bold text-aba-gold uppercase">Token Permission Resolution:</p>
+                         <p>• Fine-Grained PAT: Grant <code>Contents: Read & Write</code> permission on the repository.</p>
+                         <p>• Classic PAT: Enable the <code>repo</code> scope.</p>
+                         <p>• Click <strong>Reconfigure Connection</strong> to update your token or sign in with GitHub.</p>
+                       </div>
                      </div>
                    </div>
                  )}
