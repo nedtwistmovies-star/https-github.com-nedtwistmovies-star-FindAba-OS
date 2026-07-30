@@ -146,9 +146,9 @@ const SetupConnection: React.FC<{ onBack?: () => void, onComplete?: () => void }
       return;
     }
 
-    localStorage.setItem('findaba_git_repo', gitRepo);
-    localStorage.setItem('findaba_git_branch', gitBranch);
-    await syncGit(gitRepo, gitBranch);
+    localStorage.setItem('findaba_git_repo', gitRepo.trim());
+    localStorage.setItem('findaba_git_branch', gitBranch.trim());
+    await syncGit(gitRepo.trim(), gitBranch.trim());
     setStep('payment');
   };
 
