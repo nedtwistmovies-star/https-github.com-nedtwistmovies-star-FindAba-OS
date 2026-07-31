@@ -60,6 +60,13 @@ function formatGithubError(error: any, repo: string, token: string | null): { st
   const status = error.response?.status || 500;
   const rawMsg = error.response?.data?.message || error.message || "Unknown error";
 
+  if (status === 404) {
+    return {
+      status: 404,
+      details: `Repository '${repo}' or registry file not found. If it's a private repository, ensure your token is valid and has 'repo' scope.`,
+    };
+  }
+
   if (status === 403 || status === 401 || rawMsg.includes("Resource not accessible")) {
     const isRateLimit = error.response?.headers?.["x-ratelimit-remaining"] === "0";
     if (isRateLimit) {
@@ -81,9 +88,13 @@ function formatGithubError(error: any, repo: string, token: string | null): { st
 
 /** Read-only registry pull. */
 githubRouter.get("/sync", async (req, res) => {
-  let repo = (req.query.repo as string) || env.GITHUB_REPO;
+  let repo = req.query.repo !== undefined ? (req.query.repo as string) : env.GITHUB_REPO;
   const branch = (req.query.branch as string) || env.GITHUB_BRANCH;
   const token = resolveGithubToken(req);
+
+  if (!repo) {
+    return res.json({ success: true, repo: "", lastUpdated: null, data: null, message: "No repository configured." });
+  }
 
   repo = normalizeRepo(repo);
 
@@ -104,7 +115,14 @@ githubRouter.get("/sync", async (req, res) => {
         return res.json({ success: true, repo, lastUpdated: new Date().toISOString(), data: null, message: "Registry file is empty." });
       }
 
-      const registry = JSON.parse(rawContent);
+      let registry;
+      try {
+        registry = JSON.parse(rawContent);
+      } catch (parseError) {
+        console.error("[GitSync] Failed to parse registry.json content:", rawContent.substring(0, 100));
+        return res.status(422).json({ success: false, error: "Registry file is corrupted or not a valid JSON.", details: "The 'registry.json' file in your GitHub repository contains invalid JSON syntax." });
+      }
+      
       res.json({ success: true, repo, lastUpdated: new Date().toISOString(), data: registry });
     } catch (fileError: any) {
       if (fileError.response?.status === 404) {
@@ -114,7 +132,7 @@ githubRouter.get("/sync", async (req, res) => {
     }
   } catch (error: any) {
     const { status, details } = formatGithubError(error, repo, token);
-    console.error("[GitSync] Sync Failed:", { status, details });
+    console.error("[GitSync] Sync Failed:", { status, details, repo });
     res.status(status).json({ success: false, error: "GitHub sync failed", details, status });
   }
 });
