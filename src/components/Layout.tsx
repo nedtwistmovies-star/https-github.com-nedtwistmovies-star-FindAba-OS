@@ -48,10 +48,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   Activity,
-  Battery,
-  BatteryCharging,
-  Sun,
-  Moon,
 } from "lucide-react";
 import Logo from "./Logo";
 import { generateWelcomeMessage } from "../services/geminiService";
@@ -63,8 +59,6 @@ import {
 import { useAuth } from "../providers/AuthProvider";
 import { useBusiness } from "../providers/BusinessProvider";
 import { useLanguage } from "../providers/LanguageProvider";
-import { useTheme } from "../providers/ThemeProvider";
-import { useBattery } from "../hooks/useBattery";
 import { useGitSync } from "../hooks/useGitSync";
 import { SANDALS_BRAND } from "../constants";
 import NotificationCenter from "./NotificationCenter";
@@ -111,37 +105,6 @@ const SystemClock: React.FC = () => {
           {timeStr}
         </span>
       </div>
-    </div>
-  );
-};
-
-const BatteryIndicator: React.FC = () => {
-  const { level, charging, supported } = useBattery();
-  const { isDark } = useTheme();
-
-  if (!supported) return null;
-
-  const percentage = Math.round(level * 100);
-  
-  let batteryColor = "text-emerald-500";
-  if (level <= 0.2) {
-    batteryColor = "text-rose-500 animate-pulse";
-  } else if (level <= 0.5) {
-    batteryColor = "text-amber-500";
-  }
-
-  return (
-    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold font-mono select-none ${
-      isDark 
-        ? "bg-white/5 border-white/10 text-white/70" 
-        : "bg-black/5 border-black/10 text-aba-deep/70"
-    }`} title="Device Battery Level">
-      {charging ? (
-        <BatteryCharging size={13} className="text-emerald-400 animate-pulse" />
-      ) : (
-        <Battery size={13} className={batteryColor} />
-      )}
-      <span>{percentage}%</span>
     </div>
   );
 };
@@ -246,7 +209,6 @@ const Layout: React.FC<LayoutProps> = ({
   const { addToast } = useToast();
   const { language, setLanguage, t } = useLanguage();
   const { userIdentifier, userName, isAuth, profile, userRole } = useAuth();
-  const { theme, toggleTheme, isDark } = useTheme();
   const safeProfile = profile || {};
   const {
     searchQuery,
@@ -256,7 +218,7 @@ const Layout: React.FC<LayoutProps> = ({
     setSelectedBusiness,
     commitAll,
   } = useBusiness();
-  const { status: gitStatus, loading: gitLoading, sync: syncGit, fullSync } = useGitSync();
+  const { status: gitStatus, loading: gitLoading, fullSync } = useGitSync();
   const handleFullSync = async (reason: string) => {
     addToast("Initiating GitHub synchronization...", "info");
     const result = await fullSync(reason);
@@ -349,9 +311,6 @@ const Layout: React.FC<LayoutProps> = ({
 
       const dbHealth = await checkDatabaseHealth();
       const gHealth = await syncGeminiConfig();
-      
-      // Also trigger a background git sync to keep status fresh
-      syncGit();
 
       const healthy =
         dbHealth.status === "healthy" && gHealth.status !== "unhealthy";
@@ -362,7 +321,7 @@ const Layout: React.FC<LayoutProps> = ({
     checkHealth();
     const interval = setInterval(checkHealth, 60000);
     return () => clearInterval(interval);
-  }, [currentView, syncGit]);
+  }, [currentView]);
 
   useEffect(() => {
     if (appLogo) setActiveLogo(appLogo);
@@ -415,7 +374,28 @@ const Layout: React.FC<LayoutProps> = ({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const isDarkThemeActive = isDark;
+  const userDarkMode = safeProfile?.dark_mode;
+  const isDarkThemeActive =
+    userDarkMode !== undefined
+      ? userDarkMode
+      : [
+          "discover",
+          "home",
+          "editorial",
+          "editorial-detail",
+          "oracle",
+          "admin",
+          "srts-dashboard",
+          "sandals-hotels",
+          "lab",
+          "about",
+          "feed",
+          "login",
+          "purple-fleet",
+          "driver-console",
+          "fleet-admin",
+          "wallet",
+        ].includes(currentView);
 
   const PUBLIC_VIEWS: ViewState[] = [
     "splash",
@@ -699,20 +679,13 @@ const Layout: React.FC<LayoutProps> = ({
 
             {/* Git Repository Sync Indicator */}
             <div 
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 border text-xs font-bold leading-none select-none transition-all ${
-                !gitStatus.connected 
-                  ? 'border-rose-500/40 hover:border-rose-500 cursor-pointer shadow-[0_0_15px_rgba(244,63,94,0.1)]' 
-                  : 'border-white/10 hover:border-white/30 cursor-help'
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 border text-xs font-bold leading-none select-none cursor-help transition-all ${
+                !gitStatus.connected ? 'border-red-500/30' : 'border-white/10'
               }`}
-              onClick={() => {
-                if (!gitStatus.connected && isAdmin) {
-                  setView('tech-setup');
-                }
-              }}
               title={
                 !gitStatus.connected 
-                  ? `GIT PROTOCOL ERROR: ${gitStatus.error || "Registry Sync Interrupted"}${isAdmin ? ". Click to configure." : ""}` 
-                  : (gitSynced ? `Industrial Grid Synchronized: ${liveRepo || "Main Hub"}` : `Local/Cloud Drift Detected! Active Repo: ${liveRepo}`)
+                  ? `Git Disconnected: ${gitStatus.error || "Check Admin Hub"}` 
+                  : (gitSynced ? `Repository In-Sync: ${liveRepo || "System Default"}` : `Repository Out of Sync! Current: ${liveRepo}`)
               }
               id="git-repo-indicator"
             >
@@ -723,41 +696,12 @@ const Layout: React.FC<LayoutProps> = ({
               ) : (
                 <AlertTriangle size={13} className="text-amber-500 shrink-0 animate-pulse" />
               )}
-              <div className="flex flex-col items-start gap-0.5">
-                <span className={`text-[9px] uppercase tracking-wider font-black ${
-                  !gitStatus.connected ? 'text-rose-500' : (gitSynced ? 'text-white/60' : 'text-amber-500')
-                }`}>
-                  {!gitStatus.connected ? 'Git Offline' : (gitSynced ? 'Repo Match' : 'Repo Diff')}
-                </span>
-                {!gitStatus.connected && isAdmin && (
-                  <span className="text-[6px] text-rose-400/50 uppercase font-bold tracking-[0.2em] leading-none">
-                    Fix Connection
-                  </span>
-                )}
-              </div>
+              <span className={`text-[9px] uppercase tracking-wider font-extrabold ${
+                !gitStatus.connected ? 'text-rose-500' : (gitSynced ? 'text-white/40' : 'text-amber-500')
+              }`}>
+                {!gitStatus.connected ? 'Git Offline' : (gitSynced ? 'Repo Match' : 'Repo Diff')}
+              </span>
             </div>
-
-            {/* Battery Level Indicator */}
-            <BatteryIndicator />
-
-            {/* Daylight Mode Theme Toggle */}
-            <button
-              onClick={toggleTheme}
-              className={`p-2.5 rounded-xl border transition-all flex items-center justify-center ${
-                isDarkThemeActive 
-                  ? "bg-white/5 border-white/10 text-white hover:bg-white/10 hover:border-aba-gold" 
-                  : "bg-black/5 border-black/10 text-aba-deep hover:bg-black/10 hover:border-aba-green"
-              }`}
-              title={isDarkThemeActive ? "Switch to Daylight Mode" : "Switch to Dark OS Mode"}
-              aria-label="Toggle Theme"
-              id="theme-toggle-btn"
-            >
-              {isDarkThemeActive ? (
-                <Sun size={15} className="text-aba-gold" />
-              ) : (
-                <Moon size={15} className="text-aba-green" />
-              )}
-            </button>
 
             <div className="hidden md:block">
               <SystemClock />

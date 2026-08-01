@@ -1,6 +1,5 @@
 
-import { useState, useEffect, useCallback } from 'react';
-import { getSupabase } from '../services/supabaseService';
+import { useState, useEffect } from 'react';
 
 export interface GitSyncStatus {
   connected: boolean;
@@ -15,30 +14,9 @@ export const useGitSync = () => {
   const [status, setStatus] = useState<GitSyncStatus>({ connected: false });
   const [loading, setLoading] = useState(false);
 
-  const getAuthHeaders = async (): Promise<Record<string, string>> => {
-    const headers: Record<string, string> = {};
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-      } catch (e) {
-        // Ignore auth error
-      }
-    }
-    const savedPat = localStorage.getItem('findaba_github_pat')?.trim();
-    if (savedPat) {
-      headers['X-GitHub-Token'] = savedPat;
-    }
-    return headers;
-  };
-
-  const sync = useCallback(async (manualRepo?: string, manualBranch?: string) => {
+  const sync = async (manualRepo?: string, manualBranch?: string) => {
     setLoading(true);
     try {
-      const authHeaders = await getAuthHeaders();
       const savedRepo = localStorage.getItem('findaba_git_repo');
       const savedBranch = localStorage.getItem('findaba_git_branch');
       
@@ -54,11 +32,8 @@ export const useGitSync = () => {
       if (queryString) url += `?${queryString}`;
 
       const response = await fetch(url, {
-        credentials: 'include',
-        headers: { 
-          'Accept': 'application/json',
-          ...authHeaders
-        }
+        credentials: 'include', // Crucial for sending github_token cookie in iframes
+        headers: { 'Accept': 'application/json' }
       });
       const text = await response.text();
       
@@ -78,7 +53,7 @@ export const useGitSync = () => {
           branch: targetBranch || 'main',
           lastUpdated: result.lastUpdated,
           data: result.data || [],
-          error: undefined
+          error: null
         });
         console.log(`[GitSync] Handshake successful: ${targetRepo || 'default'}`);
       } else {
@@ -87,7 +62,7 @@ export const useGitSync = () => {
         setStatus({ 
           connected: false, 
           error: errorMsg,
-          lastUpdated: undefined 
+          lastUpdated: null 
         });
       }
     } catch (err: any) {
@@ -99,12 +74,11 @@ export const useGitSync = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
   const commit = async (files: { path: string; data: any }[], message?: string) => {
     setLoading(true);
     try {
-      const authHeaders = await getAuthHeaders();
       const repo = localStorage.getItem('findaba_git_repo') || '';
       const branch = localStorage.getItem('findaba_git_branch') || '';
       
@@ -118,10 +92,7 @@ export const useGitSync = () => {
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...authHeaders
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ files, message })
       });
@@ -162,7 +133,6 @@ export const useGitSync = () => {
     const timeoutId = setTimeout(() => controller.abort(), 600000);
 
     try {
-      const authHeaders = await getAuthHeaders();
       const repo = localStorage.getItem('findaba_git_repo') || '';
       const branch = localStorage.getItem('findaba_git_branch') || '';
       
@@ -176,10 +146,7 @@ export const useGitSync = () => {
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          ...authHeaders
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ message }),
         signal: controller.signal

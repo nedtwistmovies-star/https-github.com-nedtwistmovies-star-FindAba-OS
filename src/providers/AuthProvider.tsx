@@ -72,15 +72,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     finalRouteDecision: 'PENDING'
   });
 
-  // 🔹 PROGRESSIVE BOOT: Release gate if initialization hangs
+  // 🔹 PROGRESSIVE BOOT: Release gate quickly
   useEffect(() => {
     const timer = setTimeout(() => {
       if (bootStatus === 'BOOTING') {
-        console.warn("[Auth] Initialization taking too long. Releasing gate as guest fallback.");
+        console.log("[Auth] Progressive boot triggered. Releasing gate.");
         setAuthLoading(false);
         setBootStatus('READY');
       }
-    }, 5000); // Increased to 5s for slower connections
+    }, 1500); // 1.5s max wait for session before guest mode
     return () => clearTimeout(timer);
   }, [bootStatus]);
 

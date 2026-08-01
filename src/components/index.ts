@@ -28,8 +28,6 @@ import { AuthModal } from './AuthModal';
 import { ContactGateway } from './ContactGateway';
 import SystemStatusIndicator from './SystemStatusIndicator';
 import { LanguageSelector } from './LanguageSelector';
-import WelcomeOverlay from './WelcomeOverlay';
-import { WeeklyTradeVolumeChart } from './WeeklyTradeVolumeChart';
 export {
   BentoGrid, BentoItem,
   BusinessCard,
@@ -58,7 +56,5 @@ export {
   AuthModal,
   ContactGateway,
   SystemStatusIndicator,
-  LanguageSelector,
-  WelcomeOverlay,
-  WeeklyTradeVolumeChart
+  LanguageSelector
 };

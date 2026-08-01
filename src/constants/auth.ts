@@ -25,7 +25,5 @@ export const PROTECTED_VIEWS: ViewState[] = [
   'profile', 
   'messages', 
   'cargo',
-  'admin',
-  'tech-setup',
-  'registry-setup'
+  'admin'
 ];
