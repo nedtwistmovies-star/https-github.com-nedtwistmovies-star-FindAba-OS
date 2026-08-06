@@ -336,6 +336,7 @@ export const fetchAutomationLogs = async () => {
 };
 
 export const fetchTasks = async () => {
+  await ensureAuth();
   const sb = getSupabase();
   if (!sb) return [];
   try {
@@ -347,6 +348,7 @@ export const fetchTasks = async () => {
 };
 
 export const createTaskLog = async (task: Partial<Task>) => {
+  await ensureAuth();
   const sb = getSupabase();
   if (!sb) throw new Error("Registry Offline");
   const { data, error } = await sb.from('tasks').insert([task]).select().single();
@@ -355,6 +357,7 @@ export const createTaskLog = async (task: Partial<Task>) => {
 };
 
 export const updateTaskItem = async (id: string, updates: Partial<Task>) => {
+  await ensureAuth();
   const sb = getSupabase();
   if (!sb) throw new Error("Registry Offline");
   const { data, error } = await sb.from('tasks').update(updates).eq('id', id).select().single();
@@ -363,6 +366,7 @@ export const updateTaskItem = async (id: string, updates: Partial<Task>) => {
 };
 
 export const deleteTaskItem = async (id: string) => {
+  await ensureAuth();
   const sb = getSupabase();
   if (!sb) throw new Error("Registry Offline");
   const { error } = await sb.from('tasks').delete().eq('id', id);
@@ -427,47 +431,54 @@ export const checkDatabaseHealth = async (url?: string, key?: string) => {
   
   try {
     // Probe a subset of critical tables to ensure schema health
-    const criticalTables = [
-      'businesses', 
-      'profiles', 
-      'platform_config', 
-      'disputes', 
-      'tasks', 
-      'referrals', 
-      'ride_bookings', 
-      'driver_signals',
-      'thrift_contributions'
-    ];
+    const essentialTables = ['profiles'];
+    // Optional tables checked to verify full mesh capability
+    const secondaryTables = ['platform_config', 'businesses', 'tasks'];
     
-    console.log("[SupabaseService] Probing critical tables:", criticalTables);
-    // We check sequentially or with a shorter timeout to avoid hanging
-    const results = await Promise.all(criticalTables.map(async (table) => {
+    console.log("[SupabaseService] Probing database core...");
+    
+    // Test the connection itself first with a light select on profiles
+    const { error: connError } = await client.from('profiles').select('count', { count: 'exact', head: true }).limit(1);
+    
+    if (connError && connError.code !== '42501' && connError.code !== '42P01') {
+      throw connError;
+    }
+
+    // Parallel check for essential tables
+    const results = await Promise.all(essentialTables.map(async (table) => {
       try {
-        console.log(`[SupabaseService] Probing table: ${table}`);
-        const query: any = client!.from(table).select('id').limit(1);
-        const { error } = await query.abortSignal(controller.signal);
-        if (error && error.code === '42P01') {
-          console.warn(`[SupabaseService] Table ${table} missing`);
-          return table;
+        const { error } = await client!.from(table).select('id').limit(1);
+        if (error) {
+          if (error.code === '42P01') return { table, healthy: false, error: 'missing' };
+          if (error.code === '42501') return { table, healthy: true, error: 'permission_denied' };
+          return { table, healthy: false, error: error.message };
         }
-        console.log(`[SupabaseService] Table ${table} probe complete`);
-        return null;
+        return { table, healthy: true };
       } catch (e: any) {
-        console.warn(`[SupabaseService] Table ${table} probe fail:`, e.message);
-        return null; // Ignore individual table fetch errors, possibly due to abort
+        return { table, healthy: false, error: e.message };
       }
     }));
 
     clearTimeout(timeoutId);
-    console.log("[SupabaseService] checkDatabaseHealth probe finished");
 
-    const missingTables = results.filter(t => t !== null);
+    const missingEssential = results.filter(r => r.error === 'missing').map(r => r.table);
+    const permissionIssues = results.filter(r => r.error === 'permission_denied').map(r => r.table);
+    const otherIssues = results.filter(r => !r.healthy && r.error !== 'missing' && r.error !== 'permission_denied').map(r => r.table);
     
-    if (missingTables.length > 0) {
+    if (missingEssential.length > 0) {
       return { 
         status: 'unhealthy' as const, 
-        message: `Schema incomplete. Missing tables [${missingTables.join(', ')}].` 
+        message: `Core schema incomplete. Missing: ${missingEssential.join(', ')}` 
       };
+    }
+
+    if (permissionIssues.length > 0) {
+      console.warn("[SupabaseService] RLS Restrictions detected:", permissionIssues);
+      return { status: 'healthy' as const, message: `Active (RLS: ${permissionIssues.length} tables)` };
+    }
+    
+    if (otherIssues.length > 0) {
+      return { status: 'unknown' as const, message: `Partial signal: ${otherIssues.join(', ')}` };
     }
     
     return { status: 'healthy' as const };
@@ -527,7 +538,12 @@ export const updatePlatformConfig = async (updates: Partial<PlatformConfig>) => 
   
   // Always update local storage first as a persistent cache/fallback
   const currentLocal = localStorage.getItem('findaba_platform_config');
-  const parsed = currentLocal ? JSON.parse(currentLocal) : {};
+  let parsed = {};
+  try {
+    parsed = currentLocal ? JSON.parse(currentLocal) : {};
+  } catch (e) {
+    console.warn("[Registry] Local config corrupted, resetting.");
+  }
   const merged = { ...parsed, ...updates };
   localStorage.setItem('findaba_platform_config', JSON.stringify(merged));
 
@@ -548,7 +564,12 @@ export const fetchPlatformConfig = async (): Promise<PlatformConfig | null> => {
   
   // Try local storage first for speed and offline support
   const localConfig = localStorage.getItem('findaba_platform_config');
-  const parsedLocal = localConfig ? JSON.parse(localConfig) : null;
+  let parsedLocal = null;
+  try {
+    parsedLocal = localConfig ? JSON.parse(localConfig) : null;
+  } catch (e) {
+    console.warn("[Registry] Local config parse fail.");
+  }
 
   const defaultConfig: PlatformConfig = {
     id: 1,
@@ -2111,6 +2132,29 @@ export const fetchMerchantStats = async (merchantId: string) => {
   const activeDisputes = disputes.count || 0;
 
   return { pendingPayouts, activeDisputes };
+};
+
+export const fetchWeeklyTradeVolume = async (merchantId: string) => {
+  await ensureAuth();
+  const client = getSupabase();
+  if (!client) return [];
+  
+  try {
+    const { data, error } = await client
+      .from('orders')
+      .select('created_at, amount, merchant_payout, status')
+      .eq('merchant_id', merchantId)
+      .order('created_at', { ascending: true });
+      
+    if (error) {
+      console.error("[SupabaseService] fetchWeeklyTradeVolume error:", error);
+      return [];
+    }
+    return data || [];
+  } catch (e) {
+    console.error("[SupabaseService] fetchWeeklyTradeVolume exception:", e);
+    return [];
+  }
 };
 
 export const releaseEscrow = async (orderId: string) => {

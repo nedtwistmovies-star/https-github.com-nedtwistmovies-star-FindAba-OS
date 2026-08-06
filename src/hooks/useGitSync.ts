@@ -1,5 +1,6 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { getSupabase } from '../services/supabaseService';
 
 export interface GitSyncStatus {
   connected: boolean;
@@ -14,9 +15,30 @@ export const useGitSync = () => {
   const [status, setStatus] = useState<GitSyncStatus>({ connected: false });
   const [loading, setLoading] = useState(false);
 
-  const sync = async (manualRepo?: string, manualBranch?: string) => {
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = {};
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          headers['Authorization'] = `Bearer ${session.access_token}`;
+        }
+      } catch (e) {
+        // Ignore auth error
+      }
+    }
+    const savedPat = localStorage.getItem('findaba_github_pat')?.trim();
+    if (savedPat) {
+      headers['X-GitHub-Token'] = savedPat;
+    }
+    return headers;
+  };
+
+  const sync = useCallback(async (manualRepo?: string, manualBranch?: string) => {
     setLoading(true);
     try {
+      const authHeaders = await getAuthHeaders();
       const savedRepo = localStorage.getItem('findaba_git_repo');
       const savedBranch = localStorage.getItem('findaba_git_branch');
       
@@ -32,17 +54,19 @@ export const useGitSync = () => {
       if (queryString) url += `?${queryString}`;
 
       const response = await fetch(url, {
-        credentials: 'include', // Crucial for sending github_token cookie in iframes
-        headers: { 'Accept': 'application/json' }
+        headers: { 
+          'Accept': 'application/json',
+          ...authHeaders
+        }
       });
       const text = await response.text();
       
-      let result;
+      let result: any = {};
       try {
-        result = JSON.parse(text);
+        result = text && text.trim() ? JSON.parse(text) : {};
       } catch (e) {
         console.error("[GitSync] Failed to parse JSON response:", text);
-        setStatus({ connected: false, error: `Industrial Signal Invalid: ${response.status}` });
+        setStatus({ connected: false, error: `Industrial Signal Invalid (${response.status})` });
         return;
       }
       
@@ -53,16 +77,25 @@ export const useGitSync = () => {
           branch: targetBranch || 'main',
           lastUpdated: result.lastUpdated,
           data: result.data || [],
-          error: null
+          error: undefined
         });
         console.log(`[GitSync] Handshake successful: ${targetRepo || 'default'}`);
       } else {
-        const errorMsg = result.details || result.error || `Sync Handshake Failed (${response.status})`;
+        let errorMsg = result.details || result.error || `Sync Handshake Failed (${response.status})`;
+        
+        if (response.status === 401 || response.status === 403) {
+          errorMsg = "Authentication Failed: Please ensure your GITHUB_TOKEN is valid and has 'repo' scope permissions.";
+        } else if (response.status === 404) {
+          errorMsg = `Repository Not Found: Ensure '${targetRepo || "configured repo"}' exists and is accessible.`;
+        } else if (typeof errorMsg === 'string' && (errorMsg.includes('Unexpected end of JSON input') || errorMsg.includes('JSON'))) {
+          errorMsg = `GitHub API payload unreachable or invalid. Verify repository name '${targetRepo || "configured"}' and Personal Access Token.`;
+        }
+        
         console.warn(`[GitSync] Handshake failed: ${errorMsg}`);
         setStatus({ 
           connected: false, 
           error: errorMsg,
-          lastUpdated: null 
+          lastUpdated: undefined 
         });
       }
     } catch (err: any) {
@@ -74,11 +107,12 @@ export const useGitSync = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   const commit = async (files: { path: string; data: any }[], message?: string) => {
     setLoading(true);
     try {
+      const authHeaders = await getAuthHeaders();
       const repo = localStorage.getItem('findaba_git_repo') || '';
       const branch = localStorage.getItem('findaba_git_branch') || '';
       
@@ -92,15 +126,17 @@ export const useGitSync = () => {
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
         body: JSON.stringify({ files, message })
       });
       
       const text = await response.text();
-      let result;
+      let result: any = {};
       try {
-        result = JSON.parse(text);
+        result = text && text.trim() ? JSON.parse(text) : {};
       } catch (e) {
         console.error("[GitSync] Commit Failed Parse JSON:", text);
         return { success: false, error: `Server System Error: ${response.status}` };
@@ -109,7 +145,11 @@ export const useGitSync = () => {
       if (response.ok) {
         return { success: true, commit: result.commit };
       } else {
-        return { success: false, error: result.details || result.error || 'Commit Failed' };
+        let errorMsg = result.details || result.error || 'Commit Failed';
+        if (typeof errorMsg === 'string' && errorMsg.includes('Unexpected end of JSON input')) {
+          errorMsg = 'GitHub API returned invalid response. Verify repository credentials and permissions.';
+        }
+        return { success: false, error: errorMsg };
       }
     } catch (err: any) {
       console.error('Commit Error:', err);
@@ -133,6 +173,7 @@ export const useGitSync = () => {
     const timeoutId = setTimeout(() => controller.abort(), 600000);
 
     try {
+      const authHeaders = await getAuthHeaders();
       const repo = localStorage.getItem('findaba_git_repo') || '';
       const branch = localStorage.getItem('findaba_git_branch') || '';
       
@@ -146,8 +187,10 @@ export const useGitSync = () => {
 
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
+        headers: { 
+          'Content-Type': 'application/json',
+          ...authHeaders
+        },
         body: JSON.stringify({ message }),
         signal: controller.signal
       });
@@ -155,9 +198,9 @@ export const useGitSync = () => {
       clearTimeout(timeoutId);
       
       const text = await response.text();
-      let result;
+      let result: any = {};
       try {
-        result = JSON.parse(text);
+        result = text && text.trim() ? JSON.parse(text) : {};
       } catch (e) {
         console.error("[GitSync] Full Sync Failed Parse JSON:", text);
         return { success: false, error: `Server Error: ${response.status}` };
@@ -166,7 +209,11 @@ export const useGitSync = () => {
       if (response.ok) {
         return { success: true, commit: result.commit, warning: result.warning };
       } else {
-        return { success: false, error: result.details || result.error || 'Full Sync Failed' };
+        let errorMsg = result.details || result.error || 'Full Sync Failed';
+        if (typeof errorMsg === 'string' && errorMsg.includes('Unexpected end of JSON input')) {
+          errorMsg = 'GitHub API returned invalid response. Verify repository permissions.';
+        }
+        return { success: false, error: errorMsg };
       }
     } catch (err: any) {
       clearTimeout(timeoutId);
@@ -191,10 +238,14 @@ export const useGitSync = () => {
     }
   };
 
+  const clearError = useCallback(() => {
+    setStatus(prev => ({ ...prev, error: undefined }));
+  }, []);
+
   // Auto-sync on mount
   useEffect(() => {
     sync();
   }, []);
 
-  return { status, loading, sync, commit, fullSync };
+  return { status, loading, sync, commit, fullSync, clearError };
 };

@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { ViewState } from '../../types';
 import { getSupportResponse } from '../../services/geminiService';
+import { BackButton } from '../../components/BackButton';
 
 interface SupportCenterProps {
   setView: (v: ViewState) => void;
@@ -20,7 +21,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState([
-    { id: 1, text: "Hello! I'm your FindAba support assistant. How can we help you scale your industrial node today?", sender: 'support', time: '5:27 PM' }
+    { id: 1, text: "Hello! I'm your FindAba support assistant. How can we help you today?", sender: 'support', time: '5:27 PM' }
   ]);
 
   const handleSendMessage = async () => {
@@ -48,7 +49,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
       
       const supportResponse = {
         id: Date.now(),
-        text: aiResponse || "Thank you for your message. A SANDALSroyalle support specialist will be with you shortly to assist with your query.",
+        text: aiResponse || "Thank you for your message. A support member will be with you shortly to assist with your query.",
         sender: 'support',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
@@ -56,7 +57,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
     } catch (e) {
       const errorResponse = {
         id: Date.now(),
-        text: "Signal weak. A SANDALSroyalle support specialist will be with you shortly to assist with your query.",
+        text: "Connecting... A support member will be with you shortly to assist with your query.",
         sender: 'support',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
@@ -92,8 +93,8 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
                 <div className="absolute bottom-0 right-0 w-3 h-3 bg-aba-green border-2 border-white dark:border-[#020617] rounded-full" />
               </div>
               <div>
-                <h3 className="text-sm font-black uppercase tracking-tight dark:text-white">SANDALSroyalle Support</h3>
-                <p className="text-[10px] font-bold text-aba-green uppercase tracking-widest">Online • Enyimba Partner</p>
+                <h3 className="text-sm font-black uppercase tracking-tight dark:text-white">Customer Support</h3>
+                <p className="text-[10px] font-bold text-aba-green uppercase tracking-widest">Online • Official Support</p>
               </div>
             </div>
           </div>
@@ -133,7 +134,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
               </div>
               <div className="p-4 rounded-2xl shadow-sm border bg-white dark:bg-[#1e293b] rounded-tl-none border-slate-100 dark:border-white/5 flex items-center gap-2">
                 <Loader2 size={14} className="animate-spin text-aba-gold" />
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Specialist is typing...</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Typing...</span>
               </div>
             </div>
           )}
@@ -180,9 +181,11 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
           <div className="absolute top-0 right-0 p-12 opacity-5 -rotate-12"><LifeBuoy size={200} /></div>
           
           <div className="relative z-10 flex flex-col gap-8">
-            <div className="flex justify-between items-start">
-              <div className="flex items-center gap-3">
-                <div className="flex -space-x-3">
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-4">
+                <BackButton variant="header" />
+                <div className="flex items-center gap-3">
+                  <div className="flex -space-x-3">
                   <div className="w-10 h-10 rounded-full border-2 border-aba-dark overflow-hidden bg-slate-200">
                     <img src="https://i.pravatar.cc/100?u=1" className="w-full h-full object-cover" alt="Support 1" />
                   </div>
@@ -195,6 +198,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
                   <div className="w-1.5 h-1.5 rounded-full bg-aba-green animate-pulse" />
                   <span className="text-[8px] font-black uppercase text-white tracking-widest">We're Online</span>
                 </div>
+              </div>
               </div>
               <button onClick={() => { if(onBack) onBack(); else setView('home'); }} className="p-3 bg-white/20 rounded-xl text-white hover:bg-white/30 transition-all active:scale-90">
                 <X size={20} />
@@ -227,7 +231,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
               <div className="w-12 h-12 bg-gradient-to-br from-aba-gold to-yellow-600 rounded-2xl flex items-center justify-center text-aba-dark font-black shadow-lg">SR</div>
               <div className="flex-1 text-left">
                 <h5 className="text-sm font-black uppercase tracking-tight dark:text-white">Hi, how can we be of help today?</h5>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">SANDALSroyalle Support • 9m ago</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Customer Support • 9m ago</p>
               </div>
               <div className="w-2 h-2 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.5)]" />
             </button>
@@ -283,7 +287,7 @@ const SupportCenter: React.FC<SupportCenterProps> = ({ setView, onBack }) => {
               <ShieldCheck size={16} />
               <Sparkles size={16} />
             </div>
-            <p className="text-[8px] font-black uppercase tracking-[0.5em]">FindAba System Support</p>
+            <p className="text-[8px] font-black uppercase tracking-[0.5em]">Customer Support</p>
           </div>
         </div>
       </motion.div>
